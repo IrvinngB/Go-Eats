@@ -79,3 +79,9 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Leaflet stacks its panes and controls at z-index 200-1000. Without its own stacking context the
+   map paints over the sticky header and modals; isolation keeps every Leaflet layer inside the map. */
+.leaflet-container {
+  isolation: isolate;
+}
