@@ -23,7 +23,7 @@ async function setup() {
   setActivePinia(pinia)
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/login', component: LoginView }, { path: '/tiendas', component: Stub }],
+    routes: [{ path: '/login', component: LoginView }, { path: '/tiendas', component: Stub }, { path: '/perfil', component: Stub }],
   })
   await router.push('/login')
   await router.isReady()
@@ -78,7 +78,7 @@ describe('register as merchant or courier (RF-18)', () => {
     expect(post.mock.calls[0][1]).not.toHaveProperty('role') // the role is never chosen client-side
     expect(post.mock.calls[1][1]).toMatchObject({ kind: 'merchant', business_name: 'Fonda Rosa', category_type: 'Restaurante', zone_slug: 'bella-vista' })
     expect(store.misAfiliaciones).toHaveLength(1)
-    expect(router.currentRoute.value.path).toBe('/tiendas')
+    expect(router.currentRoute.value.path).toBe('/perfil') // the profile card shows the request status
   })
 
   it('keeps the new account and warns when only the request fails', async () => {
@@ -95,7 +95,7 @@ describe('register as merchant or courier (RF-18)', () => {
     await wrapper.find('[data-test="login-submit"]').trigger('click')
     await flushPromises()
     expect(store.autenticado).toBe(true)
-    expect(router.currentRoute.value.path).toBe('/tiendas')
+    expect(router.currentRoute.value.path).toBe('/perfil') // where the retry form lives
     expect(store.notificacion.texto).toContain('no se pudo enviar la solicitud')
   })
 })

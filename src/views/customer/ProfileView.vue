@@ -297,6 +297,9 @@ async function enviarARCO() {
                 <span class="cx-estado" data-test="afil-estado">{{ ESTADO_AFIL[ultimaAfil.estado] ?? ultimaAfil.estado }}</span>
               </div>
               <p v-if="ultimaAfil.estado === 'rechazado' && ultimaAfil.motivo" class="cx-small" data-test="afil-motivo">Motivo: {{ ultimaAfil.motivo }}</p>
+              <p v-if="ultimaAfil.estado === 'en_revision'" class="cx-small" data-test="afil-en-revision">
+                Recibimos tu solicitud. Un administrador la revisará; mientras tanto tu cuenta funciona como cliente. Vuelve aquí para ver el resultado.
+              </p>
               <p v-if="ultimaAfil.estado === 'activo'" class="cx-small" data-test="afil-aprobada">
                 ¡Aprobada! Cierra sesión y vuelve a entrar para abrir tu panel.
               </p>
