@@ -1,0 +1,214 @@
+// Go Eats — esquema de base de datos (pegar en https://dbdiagram.io)
+// Todas las referencias de abajo son FK reales en la base (PostgreSQL).
+// Dinero = numeric(12,2). Los CHECK de estados/roles están anotados en cada tabla.
+
+Table users {
+  id integer [pk, increment]
+  full_name varchar(150) [not null]
+  email varchar(255) [unique, not null]
+  phone varchar(40) [not null, default: '']
+  password_hash varchar(255) [not null]
+  role varchar(30) [not null, note: "CHECK: customer | merchant | courier | accountant | admin"]
+  is_active boolean [not null, default: true]
+  address text
+  lat float
+  lng float
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes { role }
+}
+
+Table data_consents {
+  id integer [pk, increment]
+  user_id integer [not null, ref: > users.id]
+  policy_version varchar(60) [not null]
+  accepted boolean [not null, default: true]
+  accepted_at timestamptz [not null]
+}
+
+Table arco_requests {
+  id integer [pk, increment]
+  user_id integer [not null, ref: > users.id]
+  user_name varchar(150) [not null]
+  request_type varchar(40) [not null]
+  detail text [not null]
+  status varchar(30) [not null, default: 'pendiente']
+  admin_response text
+  created_at timestamptz [not null]
+  resolved_at timestamptz
+}
+
+Table zones {
+  id integer [pk, increment]
+  slug varchar(80) [unique, not null]
+  name varchar(120) [not null]
+  delivery_fee numeric(12,2) [not null]
+  distance_km float [not null]
+  is_active boolean [not null, default: true]
+}
+
+Table merchants {
+  id integer [pk, increment]
+  code varchar(40) [unique, not null]
+  name varchar(150) [not null]
+  category_type varchar(120) [not null]
+  zone_slug varchar(80) [not null, ref: > zones.slug]
+  rating float [not null, default: 4.5, note: "CHECK 0..5"]
+  delivery_time varchar(40) [not null, default: '20-35 min']
+  is_open boolean [not null, default: true]
+  affiliation_status varchar(30) [not null, default: 'en_revision']
+  opens_at varchar(10) [not null, default: '09:00']
+  closes_at varchar(10) [not null, default: '21:00']
+  description text [not null, default: '']
+  icon varchar(40) [not null, default: 'Store']
+  owner_user_id integer [unique, ref: - users.id]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table products {
+  id integer [pk, increment]
+  code varchar(40) [unique, not null]
+  merchant_code varchar(40) [not null, ref: > merchants.code]
+  name varchar(150) [not null]
+  description text [not null, default: '']
+  category varchar(80) [not null, default: 'General']
+  price numeric(12,2) [not null]
+  promo_price numeric(12,2)
+  is_available boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  deleted_at timestamptz [note: "borrado lógico"]
+}
+
+Table couriers {
+  id integer [pk, increment]
+  code varchar(40) [unique, not null]
+  name varchar(150) [not null]
+  phone varchar(40) [not null, default: '']
+  zone_slug varchar(80) [not null, ref: > zones.slug]
+  rating float [not null, default: 4.8, note: "CHECK 0..5"]
+  is_available boolean [not null, default: true]
+  affiliation_status varchar(30) [not null, default: 'activo']
+  user_id integer [unique, ref: - users.id]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table orders {
+  id integer [pk, increment]
+  code varchar(40) [unique, not null]
+  merchant_code varchar(40) [not null, ref: > merchants.code]
+  merchant_name varchar(150) [not null, note: "snapshot"]
+  customer_id integer [not null, ref: > users.id]
+  customer_name varchar(150) [not null, note: "snapshot"]
+  customer_phone varchar(40) [not null, default: '']
+  zone_slug varchar(80) [not null, ref: > zones.slug]
+  delivery_address text [not null]
+  delivery_lat float
+  delivery_lng float
+  notes text [not null, default: '']
+  payment_method varchar(40) [not null, note: "CHECK: contr_entrega | yappy | tarjeta (legado)"]
+  status varchar(40) [not null, default: 'pendiente', note: "CHECK: pendiente | confirmado | en_preparacion | listo_para_recoger | en_camino | entregado | rechazado | cancelado"]
+  courier_code varchar(40) [ref: > couriers.code]
+  cancellation_reason text
+  idempotency_key varchar(64)
+  subtotal numeric(12,2) [not null]
+  delivery_fee numeric(12,2) [not null]
+  total numeric(12,2) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (customer_id, idempotency_key) [unique]
+    (customer_id, status)
+    (merchant_code, status, created_at)
+    created_at
+  }
+}
+
+Table order_items {
+  id integer [pk, increment]
+  order_id integer [not null, ref: > orders.id]
+  product_code varchar(40) [not null, note: "snapshot; sin FK a propósito"]
+  name varchar(150) [not null]
+  unit_price numeric(12,2) [not null]
+  quantity integer [not null, note: "CHECK >= 1"]
+  notes text [not null, default: '']
+}
+
+Table order_status_history {
+  id integer [pk, increment]
+  order_code varchar(40) [not null, ref: > orders.code]
+  previous_status varchar(40)
+  new_status varchar(40) [not null]
+  actor varchar(120) [not null]
+  reason text
+  changed_at timestamptz [not null]
+}
+
+Table order_ratings {
+  id integer [pk, increment]
+  order_id integer [unique, not null, ref: - orders.id]
+  merchant_stars integer [not null, note: "CHECK 1..5"]
+  courier_stars integer [not null, note: "CHECK 1..5"]
+  comment text [not null, default: '']
+  created_at timestamptz [not null]
+}
+
+Table payments {
+  id integer [pk, increment]
+  code varchar(40) [unique, not null]
+  order_code varchar(40) [not null, ref: > orders.code]
+  merchant_name varchar(150) [not null]
+  customer_name varchar(150) [not null]
+  method varchar(40) [not null, note: "CHECK: contr_entrega | yappy | tarjeta (legado)"]
+  subtotal numeric(12,2) [not null]
+  delivery_fee numeric(12,2) [not null]
+  commission numeric(12,2) [not null]
+  total numeric(12,2) [not null]
+  status varchar(30) [not null, default: 'pendiente', note: "CHECK: pagado | pendiente | fallido"]
+  provider_reference varchar(80) [not null, default: '']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table payment_status_history {
+  id integer [pk, increment]
+  payment_code varchar(40) [not null, ref: > payments.code]
+  previous_status varchar(30)
+  new_status varchar(30) [not null]
+  actor varchar(120) [not null]
+  changed_at timestamptz [not null]
+}
+
+Table receipts {
+  id integer [pk, increment]
+  receipt_number varchar(50) [unique, not null]
+  payment_id integer [unique, not null, ref: - payments.id, note: "un recibo por pago"]
+  issued_at timestamptz [not null]
+}
+
+// Bitácoras append-only (sin relaciones)
+Table audit_logs {
+  id integer [pk, increment]
+  actor varchar(120) [not null]
+  event_type varchar(50) [not null]
+  action text [not null]
+  created_at timestamptz [not null]
+}
+
+Table auth_events {
+  id integer [pk, increment]
+  user_email varchar(255) [not null]
+  event varchar(80) [not null]
+  ip_address varchar(64)
+  created_at timestamptz [not null]
+}
+
+Table data_access_log {
+  id integer [pk, increment]
+  actor_id integer [not null]
+  subject_user_id integer [not null]
+  operation varchar(100) [not null]
+  created_at timestamptz [not null]
+}

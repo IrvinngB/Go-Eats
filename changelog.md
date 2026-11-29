@@ -19,6 +19,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Login shows "cuenta suspendida" (403) and server/validation messages instead of always "No se pudo conectar".
 - Axios timeout raised from 10 s to 60 s so the first request after a free-tier sleep does not fail.
 
+### Changed (database integrity)
+- Logical references are now real foreign keys: `products/orders.merchant_code`, `orders.customer_id|zone_slug|courier_code`, `merchants|couriers.zone_slug`, `order_status_history.order_code`, `payments.order_code`, `payment_status_history.payment_code`. `order_items.product_code` stays a snapshot on purpose.
+- Money columns are `NUMERIC(12,2)` instead of `FLOAT` (still plain floats in Python and the API).
+- `CHECK` constraints on order/payment states, payment method (legacy `tarjeta` still allowed), user role, amounts >= 0, item quantity and rating stars.
+- `receipts.payment_id` is unique (one receipt per payment).
+- `created_at`/`updated_at` on users, merchants, couriers, products, orders and payments; composite indexes on `orders`.
+- Products are soft-deleted (`deleted_at`): old orders keep resolving them and their codes are never reused.
+- The startup migration upgrades an existing PostgreSQL database in place. Constraints are added `NOT VALID` and then validated; a legacy row that violates one is logged and never blocks startup.
+
 ### Added (abuse limits)
 - Customers hold at most 5 `pendiente` orders at once (`409` beyond that).
 - `POST /orders/` honours an `Idempotency-Key` header (unique per customer): a replay returns the original order with `200`. The PWA sends one key per checkout attempt.
