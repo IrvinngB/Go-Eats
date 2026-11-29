@@ -88,6 +88,10 @@ async function entrar() {
     if (!enviada.ok) {
       store.notificar('Tu cuenta se creó, pero no se pudo enviar la solicitud. Inténtalo de nuevo desde tu perfil.', 'error')
     }
+    // Land on the profile either way: its card shows the request status (or the form to retry),
+    // so the person sees what happened instead of an ordinary shop list.
+    router.push('/perfil')
+    return
   }
   // Navigate by the role the SERVER returned, never a client-side choice. `?redirect` is honored only
   // when it is an internal path that role may open; anything else goes to the role home.
