@@ -1,7 +1,9 @@
 <script setup>
 import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
-import { Check, CircleAlert, CircleCheck, CircleQuestionMark, Clock, FileText, Info, Inbox, MapPin, ShieldCheck, UserRound } from '@lucide/vue'
+import { Check, CircleAlert, CircleCheck, CircleQuestionMark, Clock, FileText, Info, Inbox, MapPin, ShieldCheck, Store, UserRound } from '@lucide/vue'
 import { useGoEatsStore } from '../../stores/useGoEatsStore'
+import AfiliacionForm from '../../components/AfiliacionForm.vue'
+import { datosAfiliacionVacios, validarAfiliacion } from '../../components/afiliacion'
 import '@fontsource/nunito/latin-400.css'
 import '@fontsource/nunito/latin-700.css'
 import '@fontsource/nunito/latin-800.css'
@@ -21,6 +23,28 @@ const errorNombre = ref('')
 const consentimiento = computed(() => store.usuario.consentimientoLey81)
 const consentCargaFallida = ref(false)
 const guardandoConsent = ref(false)
+// RF-18: ask to become a merchant or a courier (the latest request decides what the card shows).
+const tipoAfil = ref('comercio')
+const datosAfil = ref(datosAfiliacionVacios(store.usuario.nombre))
+const errorAfil = ref('')
+const enviandoAfil = ref(false)
+const ultimaAfil = computed(() => store.misAfiliaciones[0] ?? null)
+const afilAbierta = computed(() => ultimaAfil.value?.estado === 'en_revision')
+const ESTADO_AFIL = {
+  en_revision: 'En revisión',
+  activo: 'Aprobada',
+  rechazado: 'Rechazada',
+}
+
+async function enviarAfiliacion() {
+  errorAfil.value = validarAfiliacion(tipoAfil.value, datosAfil.value)
+  if (errorAfil.value) return
+  enviandoAfil.value = true
+  const r = await store.solicitarAfiliacion({ tipo: tipoAfil.value, ...datosAfil.value })
+  enviandoAfil.value = false
+  if (r.ok) datosAfil.value = datosAfiliacionVacios(store.usuario.nombre)
+}
+
 const tipoARCO = ref('Acceso')
 const detalleARCO = ref('')
 const enviado = ref(false)
@@ -56,7 +80,7 @@ const tiposARCO = [
 ]
 
 onMounted(async () => {
-  const [consent] = await Promise.all([store.cargarConsentimiento(), store.cargarMisSolicitudesARCO()])
+  const [consent] = await Promise.all([store.cargarConsentimiento(), store.cargarMisSolicitudesARCO(), store.cargarMisAfiliaciones()])
   consentCargaFallida.value = !consent.ok
 })
 
@@ -258,6 +282,39 @@ async function enviarARCO() {
               <Info :size="20" aria-hidden="true" />
               <p class="cx-small">Revocaste tu consentimiento. No podrás hacer nuevos pedidos ni pagos mientras esté revocado, pero tu cuenta, tus pedidos anteriores y tus datos se conservan. Vuelve a activar el consentimiento para hacer pedidos de nuevo.</p>
             </div>
+          </section>
+
+          <!-- Afiliación como comercio o repartidor (RF-18) -->
+          <section v-if="store.rol === 'customer'" class="cx-profile-tile" data-test="afiliacion-section" aria-labelledby="perfil-afil-title">
+            <div class="cx-stack" style="gap: 4px">
+              <h2 id="perfil-afil-title" class="cx-section-title"><Store :size="20" aria-hidden="true" />Vende o reparte con Go Eats</h2>
+              <p class="cx-help">Envía tu solicitud como comercio o repartidor. Un administrador la revisa.</p>
+            </div>
+
+            <div v-if="ultimaAfil" class="cx-arco-item" data-test="afil-ultima">
+              <div class="cx-row cx-row-between">
+                <span class="cx-arco-type">{{ ultimaAfil.nombre }} · {{ ultimaAfil.tipo === 'comercio' ? 'Comercio' : 'Repartidor' }}</span>
+                <span class="cx-estado" data-test="afil-estado">{{ ESTADO_AFIL[ultimaAfil.estado] ?? ultimaAfil.estado }}</span>
+              </div>
+              <p v-if="ultimaAfil.estado === 'rechazado' && ultimaAfil.motivo" class="cx-small" data-test="afil-motivo">Motivo: {{ ultimaAfil.motivo }}</p>
+              <p v-if="ultimaAfil.estado === 'activo'" class="cx-small" data-test="afil-aprobada">
+                ¡Aprobada! Cierra sesión y vuelve a entrar para abrir tu panel.
+              </p>
+            </div>
+
+            <template v-if="!afilAbierta && ultimaAfil?.estado !== 'activo'">
+              <div class="cx-row" role="group" aria-label="Tipo de solicitud">
+                <button type="button" class="cx-chip" :class="tipoAfil === 'comercio' ? 'cx-chip-selected' : ''" :aria-pressed="tipoAfil === 'comercio' ? 'true' : 'false'" data-test="afil-tipo-comercio" @click="tipoAfil = 'comercio'">Comercio</button>
+                <button type="button" class="cx-chip" :class="tipoAfil === 'repartidor' ? 'cx-chip-selected' : ''" :aria-pressed="tipoAfil === 'repartidor' ? 'true' : 'false'" data-test="afil-tipo-repartidor" @click="tipoAfil = 'repartidor'">Repartidor</button>
+              </div>
+              <AfiliacionForm v-model="datosAfil" :tipo="tipoAfil" id-prefix="perfil-afil" />
+              <p v-if="errorAfil" class="cx-form-error" role="alert" data-test="afil-error">
+                <CircleAlert :size="20" aria-hidden="true" /><span>{{ errorAfil }}</span>
+              </p>
+              <div class="cx-profile-actions">
+                <button type="button" class="cx-btn cx-btn-secondary" data-test="afil-submit" :disabled="enviandoAfil" @click="enviarAfiliacion">Enviar solicitud</button>
+              </div>
+            </template>
           </section>
 
           <!-- Solicitudes ARCO -->

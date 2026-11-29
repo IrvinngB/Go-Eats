@@ -21,6 +21,25 @@ const nextId = (prefix) => `${prefix}-${++seq}`
 
 const FORMATO_FECHA = { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }
 
+// API affiliation request -> UI row. Same shape the admin tab already renders (nombre/tipo/estado/detalle/contacto).
+const ESTADO_AFILIACION_UI = { pendiente: 'en_revision', aprobada: 'activo', rechazada: 'rechazado' }
+function mapAfiliacionApi(r, zonas = []) {
+  const zona = zonas.find((z) => z.id === r.zone_slug)?.nombre || r.zone_slug
+  const rasgo = r.kind === 'merchant' ? r.category_type : r.vehicle
+  return {
+    id: `AF-${r.id}`,
+    solicitudId: r.id,
+    nombre: r.business_name,
+    tipo: r.kind === 'merchant' ? 'comercio' : 'repartidor',
+    estado: ESTADO_AFILIACION_UI[r.status] ?? r.status,
+    detalle: [rasgo, zona, r.description].filter(Boolean).join(' · '),
+    contacto: [r.applicant_name, r.applicant_email, r.phone].filter(Boolean).join(' · '),
+    motivo: r.admin_note ?? null,
+    codigoEntidad: r.entity_code ?? null,
+    zona: r.zone_slug,
+  }
+}
+
 // API order -> UI order. `payment_status` is the latest payment's status (null while unpaid).
 function mapPedidoApi(o) {
   return {
@@ -122,6 +141,7 @@ export const useGoEatsStore = defineStore('goeats', {
     transacciones: transacciones.map((t) => ({ ...t })),
     afiliaciones: afiliacionesPendientes.map((a) => ({ ...a })),
     solicitudesARCO: solicitudesARCO.map((s) => ({ ...s })), // admin-wide list
+    misAfiliaciones: [], // own affiliation requests (GET /affiliations/me), newest first
     misSolicitudesARCO: [], // own requests (GET /users/me/arco), newest first
     consentimientoRequerido: false, // the server answered consent_required to an order/payment
     pedidoPendientePago: null, // { codigo, firma }: created order whose payment still has to succeed
@@ -231,6 +251,7 @@ export const useGoEatsStore = defineStore('goeats', {
       this.comercioPropioId = null
       this.repartidorPropioId = null
       this.misSolicitudesARCO = []
+      this.misAfiliaciones = []
       this.consentimientoRequerido = false
       this.pedidoPendientePago = null
       this.notificar(mensaje)
@@ -322,7 +343,11 @@ export const useGoEatsStore = defineStore('goeats', {
           llamadas.payments = '/payments/'
           llamadas.audit = '/reports/audit-logs'
         }
-        if (this.rol === 'admin') llamadas.arco = '/users/arco'
+        if (this.rol === 'admin') {
+          llamadas.arco = '/users/arco'
+          llamadas.afiliaciones = '/affiliations/'
+        }
+        if (this.rol === 'customer') llamadas.misAfiliaciones = '/affiliations/me'
       }
       const claves = Object.keys(llamadas)
       const resultados = await Promise.allSettled(claves.map((k) => api.get(llamadas[k])))
@@ -341,6 +366,8 @@ export const useGoEatsStore = defineStore('goeats', {
         const ordersRes = respuestas.orders || {}
         const paymentsRes = respuestas.payments || {}
         const arcoRes = respuestas.arco || {}
+        const afiliacionesRes = respuestas.afiliaciones || {}
+        const misAfiliacionesRes = respuestas.misAfiliaciones || {}
         const auditRes = respuestas.audit || {}
         if (Array.isArray(zonesRes.data) && zonesRes.data.length > 0) {
           this.zonas = zonesRes.data.map((z) => ({
@@ -401,6 +428,12 @@ export const useGoEatsStore = defineStore('goeats', {
         }
         if (Array.isArray(arcoRes.data)) {
           this.solicitudesARCO = arcoRes.data.map(mapArcoApi)
+        }
+        if (Array.isArray(afiliacionesRes.data)) {
+          this.afiliaciones = afiliacionesRes.data.map((r) => mapAfiliacionApi(r, this.zonas))
+        }
+        if (Array.isArray(misAfiliacionesRes.data)) {
+          this.misAfiliaciones = misAfiliacionesRes.data.map((r) => mapAfiliacionApi(r, this.zonas))
         }
         if (Array.isArray(auditRes.data)) {
           this.eventos = auditRes.data.map((e) => ({
@@ -833,9 +866,29 @@ export const useGoEatsStore = defineStore('goeats', {
       }
     },
 
-    async resolverAfiliacion(id, aprobar) {
+    // Real flow: a customer's request lives in the backend (solicitudId). Approving creates the
+    // merchant/courier and promotes the user; rejecting needs a reason the applicant can read.
+    async resolverAfiliacion(id, aprobar, motivo = '') {
       const a = this.afiliaciones.find((x) => x.id === id)
       if (!a) return { ok: false, error: null }
+      if (a.solicitudId) {
+        return this.escribir({
+          objetivos: [a],
+          aplicar: () => {
+            a.estado = aprobar ? 'activo' : 'rechazado'
+          },
+          llamada: () =>
+            aprobar
+              ? api.post(`/affiliations/${a.solicitudId}/approve`)
+              : api.post(`/affiliations/${a.solicitudId}/reject`, { reason: motivo }),
+          exito: async (data) => {
+            a.motivo = data?.admin_note ?? motivo ?? null
+            a.codigoEntidad = data?.entity_code ?? null
+            this.registrarEvento('Admin', `${aprobar ? 'Aprobó' : 'Rechazó'} afiliación de ${a.nombre}`, a.tipo)
+            if (aprobar) await this.sincronizarConBackend() // the new shop/courier appears in the admin tables
+          },
+        })
+      }
       if (!aprobar) {
         a.estado = 'rechazado'
         this.registrarEvento('Admin', `Rechazó afiliación de ${a.nombre}`, a.tipo)
@@ -859,6 +912,35 @@ export const useGoEatsStore = defineStore('goeats', {
           return Promise.resolve({ data: null }) // affiliation request with no linked entity: local only
         },
         exito: () => this.registrarEvento('Admin', `Aprobó afiliación de ${a.nombre}`, a.tipo),
+      })
+    },
+
+    async cargarMisAfiliaciones() {
+      try {
+        const { data } = await api.get('/affiliations/me')
+        if (Array.isArray(data)) this.misAfiliaciones = data.map((r) => mapAfiliacionApi(r, this.zonas))
+      } catch {
+        /* the profile card simply keeps what it had */
+      }
+    },
+
+    // A customer asks to become a merchant (tipo 'comercio') or a courier ('repartidor').
+    async solicitarAfiliacion({ tipo, nombre, categoria, vehiculo, zona, telefono, descripcion }) {
+      const esComercio = tipo === 'comercio'
+      const cuerpo = {
+        kind: esComercio ? 'merchant' : 'courier',
+        business_name: nombre,
+        zone_slug: zona,
+        phone: telefono || '',
+        description: descripcion || '',
+        ...(esComercio ? { category_type: categoria } : { vehicle: vehiculo }),
+      }
+      return this.escribir({
+        llamada: () => api.post('/affiliations/', cuerpo),
+        exito: (data) => {
+          this.misAfiliaciones.unshift(mapAfiliacionApi(data, this.zonas))
+          this.notificar('Solicitud enviada. Un administrador la revisará.')
+        },
       })
     },
 

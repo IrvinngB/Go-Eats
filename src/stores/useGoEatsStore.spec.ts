@@ -72,11 +72,11 @@ describe('sincronizarConBackend', () => {
   })
 
   it.each([
-    ['customer', ['/orders/']],
+    ['customer', ['/orders/', '/affiliations/me']],
     ['merchant', ['/orders/', '/merchants/mine']],
     ['courier', ['/delivery/couriers/me', '/orders/']],
     ['accountant', ['/orders/', '/payments/', '/reports/audit-logs']],
-    ['admin', ['/orders/', '/payments/', '/reports/audit-logs', '/users/arco']],
+    ['admin', ['/orders/', '/payments/', '/reports/audit-logs', '/users/arco', '/affiliations/']],
   ])('%s requests only its permitted private endpoints', async (rol, extra) => {
     serve({ '/merchants/mine': merchant, '/delivery/couriers/me': { code: 'r1' }, '/payments/': [], '/reports/audit-logs': [], '/users/arco': [] })
     const store = loggedIn(rol)

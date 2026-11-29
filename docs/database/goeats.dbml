@@ -188,6 +188,27 @@ Table receipts {
   issued_at timestamptz [not null]
 }
 
+Table affiliation_requests {
+  id integer [pk, increment]
+  user_id integer [not null, ref: > users.id]
+  kind varchar(20) [not null, note: "CHECK: merchant | courier"]
+  business_name varchar(150) [not null]
+  category_type varchar(120) [note: "comercios"]
+  zone_slug varchar(80) [not null, ref: > zones.slug]
+  phone varchar(40) [not null, default: '']
+  description text [not null, default: '']
+  vehicle varchar(60) [note: "repartidores"]
+  status varchar(20) [not null, default: 'pendiente', note: "CHECK: pendiente | aprobada | rechazada"]
+  admin_note text
+  entity_code varchar(40) [note: "código del comercio/repartidor creado al aprobar"]
+  created_at timestamptz [not null]
+  resolved_at timestamptz
+  resolved_by integer [ref: > users.id]
+  indexes {
+    user_id [unique, note: "solo una solicitud abierta (status = 'pendiente') por usuario"]
+  }
+}
+
 // Bitácoras append-only (sin relaciones)
 Table audit_logs {
   id integer [pk, increment]

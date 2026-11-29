@@ -1,6 +1,7 @@
 from app.core.config import validate_runtime_settings
 from app.core.database import Base, SessionLocal, engine
 from app.core.migrations import run_startup_migrations
+from app.domains.affiliations.models import AffiliationRequest  # noqa: F401
 from app.domains.catalog.models import Product  # noqa: F401
 from app.domains.delivery.models import Courier  # noqa: F401
 from app.domains.merchants.models import Merchant  # noqa: F401
