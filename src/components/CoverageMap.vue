@@ -399,7 +399,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="relative w-full rounded-2xl overflow-hidden border border-line shadow-card bg-slate-50">
+  <div class="relative isolate w-full rounded-2xl overflow-hidden border border-line shadow-card bg-slate-50">
     <!-- Contenedor Leaflet -->
     <div ref="contenedorMapa" class="w-full" :style="{ height: altura }" />
 
