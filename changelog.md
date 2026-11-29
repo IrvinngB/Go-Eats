@@ -28,6 +28,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Products are soft-deleted (`deleted_at`): old orders keep resolving them and their codes are never reused.
 - The startup migration upgrades an existing PostgreSQL database in place. Constraints are added `NOT VALID` and then validated; a legacy row that violates one is logged and never blocks startup.
 
+### Added (affiliation requests, RF-18)
+- A person can register as a **merchant** or **courier**: the register form has a "Cliente / Comercio / Repartidor" selector; the account is created as a customer and an affiliation request is sent. The profile page has the same form plus the status of the latest request.
+- `POST /affiliations/` (customer, 5 per hour, one open request per user), `GET /affiliations/me`, and admin-only `GET /affiliations/`, `POST /affiliations/{id}/approve|reject`.
+- Approving creates the merchant (`c<N>`, closed until the owner opens it) or courier (`r<N>`), links it to the user and changes the role; rejecting stores a reason the applicant can read. The user signs in again to get the new role.
+- The admin "Afiliaciones" tab now reads real requests instead of sample data.
+
 ### Added (abuse limits)
 - Customers hold at most 5 `pendiente` orders at once (`409` beyond that).
 - `POST /orders/` honours an `Idempotency-Key` header (unique per customer): a replay returns the original order with `200`. The PWA sends one key per checkout attempt.

@@ -79,8 +79,29 @@ const ETIQUETA_ROL = {
   admin: 'Admin',
 }
 
-async function resolver(a, aprobar) {
-  const r = await store.resolverAfiliacion(a.id, aprobar)
+// Rejecting a real request needs a reason: the applicant reads it on their profile.
+const rechazando = ref(null) // id of the card whose reason box is open
+const motivoRechazo = ref('')
+const errorRechazo = ref('')
+
+function abrirRechazo(a) {
+  if (!a.solicitudId) return resolver(a, false) // legacy rows without a backend request
+  rechazando.value = a.id
+  motivoRechazo.value = ''
+  errorRechazo.value = ''
+}
+
+async function confirmarRechazo(a) {
+  if (motivoRechazo.value.trim().length < 3) {
+    errorRechazo.value = 'Escribe el motivo (mínimo 3 caracteres).'
+    return
+  }
+  await resolver(a, false, motivoRechazo.value.trim())
+  rechazando.value = null
+}
+
+async function resolver(a, aprobar, motivo = '') {
+  const r = await store.resolverAfiliacion(a.id, aprobar, motivo)
   if (!r.ok) return
   store.notificar(aprobar ? `${a.nombre} fue aprobado.` : `Afiliación de ${a.nombre} rechazada.`)
 }
@@ -196,7 +217,16 @@ const tipoIcono = { pedido: Package, pago: CreditCard, acceso: Key, comercio: St
               <p class="text-xs text-slatebody mt-0.5">{{ a.contacto }}</p>
               <div class="mt-3.5 flex gap-2">
                 <button class="btn-primary !py-1.5 !px-3.5 text-xs" @click="resolver(a, true)">Aprobar</button>
-                <button class="btn-danger-ghost !py-1.5 !px-3.5 text-xs" @click="resolver(a, false)">Rechazar</button>
+                <button class="btn-danger-ghost !py-1.5 !px-3.5 text-xs" data-test="afil-reject" @click="abrirRechazo(a)">Rechazar</button>
+              </div>
+              <div v-if="rechazando === a.id" class="mt-3 space-y-2" data-test="afil-reject-box">
+                <label class="text-xs font-bold text-ink" :for="`motivo-${a.id}`">Motivo del rechazo</label>
+                <input :id="`motivo-${a.id}`" v-model="motivoRechazo" maxlength="500" class="w-full rounded-xl border border-line px-3 py-1.5 text-sm" data-test="afil-reject-reason" />
+                <p v-if="errorRechazo" class="text-xs text-red-600" role="alert">{{ errorRechazo }}</p>
+                <div class="flex gap-2">
+                  <button class="btn-danger-ghost !py-1.5 !px-3.5 text-xs" data-test="afil-reject-confirm" @click="confirmarRechazo(a)">Confirmar rechazo</button>
+                  <button class="text-xs font-bold text-slatebody" @click="rechazando = null">Cancelar</button>
+                </div>
               </div>
             </div>
           </div>

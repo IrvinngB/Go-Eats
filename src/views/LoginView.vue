@@ -4,6 +4,8 @@ import { useRouter, useRoute } from 'vue-router'
 import { useGoEatsStore } from '../stores/useGoEatsStore'
 import { rutaPorRol, safeRedirect } from '../guards'
 import { DEMO_SWITCHER } from '../config'
+import AfiliacionForm from '../components/AfiliacionForm.vue'
+import { datosAfiliacionVacios, validarAfiliacion } from '../components/afiliacion'
 import '@fontsource/nunito/latin-400.css'
 import '@fontsource/nunito/latin-700.css'
 import '@fontsource/nunito/latin-800.css'
@@ -28,6 +30,14 @@ if (DEMO_SWITCHER) {
   })
 }
 const nombre = ref('')
+// What the person registers as: a plain customer account, or a customer account plus a merchant/courier request.
+const tipoCuenta = ref('cliente') // 'cliente' | 'comercio' | 'repartidor'
+const afiliacion = ref(datosAfiliacionVacios())
+const TIPOS_CUENTA = [
+  { id: 'cliente', label: 'Cliente' },
+  { id: 'comercio', label: 'Comercio' },
+  { id: 'repartidor', label: 'Repartidor' },
+]
 const error = ref('')
 // Which controls the current error points at (aria-invalid + red border); typing or ticking clears each one.
 const invalidos = ref({ email: false, password: false, consentimiento: false })
@@ -36,6 +46,7 @@ const ZONAS = ['San Francisco', 'Costa del Este', 'Bella Vista', 'Condado del Re
 
 function cambiarModo(registro) {
   modoRegistro.value = registro
+  if (!registro) tipoCuenta.value = 'cliente'
   error.value = ''
   invalidos.value = { email: false, password: false, consentimiento: false }
 }
@@ -52,6 +63,14 @@ async function entrar() {
     error.value = 'Debes aceptar la política de protección de datos personales (Ley 81) para continuar.'
     return
   }
+  const pideAfiliacion = modoRegistro.value && tipoCuenta.value !== 'cliente'
+  if (pideAfiliacion) {
+    const faltante = validarAfiliacion(tipoCuenta.value, afiliacion.value)
+    if (faltante) {
+      error.value = faltante
+      return
+    }
+  }
   const resultado = await store.autenticarUsuario({
     email: email.value,
     password: password.value,
@@ -62,6 +81,13 @@ async function entrar() {
   if (!resultado.ok) {
     error.value = resultado.mensaje
     return
+  }
+  if (pideAfiliacion) {
+    // The account exists now (as a customer); the request is what an admin reviews (RF-18).
+    const enviada = await store.solicitarAfiliacion({ tipo: tipoCuenta.value, ...afiliacion.value })
+    if (!enviada.ok) {
+      store.notificar('Tu cuenta se creó, pero no se pudo enviar la solicitud. Inténtalo de nuevo desde tu perfil.', 'error')
+    }
   }
   // Navigate by the role the SERVER returned, never a client-side choice. `?redirect` is honored only
   // when it is an internal path that role may open; anything else goes to the role home.
@@ -124,7 +150,7 @@ async function entrar() {
           <div>
             <h2 id="login-heading" class="cx-h2">{{ modoRegistro ? 'Crea tu cuenta' : 'Inicia sesión' }}</h2>
             <p class="cx-small cx-soft cx-login-sub">
-              {{ modoRegistro ? 'Registra tu cuenta de cliente.' : 'Ingresa con tu correo y contraseña.' }}
+              {{ modoRegistro ? 'Elige cómo quieres usar Go Eats.' : 'Ingresa con tu correo y contraseña.' }}
             </p>
           </div>
 
@@ -136,6 +162,27 @@ async function entrar() {
                 <input id="login-nombre" v-model="nombre" class="cx-input" autocomplete="name" placeholder="Ej. María Pérez" />
               </div>
             </div>
+            <div v-if="modoRegistro" class="cx-section" role="group" aria-labelledby="login-tipo-cuenta">
+              <span id="login-tipo-cuenta" class="cx-label">Quiero registrarme como</span>
+              <div class="cx-row" role="group" aria-label="Tipo de cuenta" data-test="tipo-cuenta">
+                <button
+                  v-for="t in TIPOS_CUENTA"
+                  :key="t.id"
+                  type="button"
+                  class="cx-chip"
+                  :class="tipoCuenta === t.id ? 'cx-chip-selected' : ''"
+                  :aria-pressed="tipoCuenta === t.id ? 'true' : 'false'"
+                  :data-test="`tipo-${t.id}`"
+                  @click="tipoCuenta = t.id"
+                >
+                  {{ t.label }}
+                </button>
+              </div>
+              <p v-if="tipoCuenta !== 'cliente'" class="cx-help" data-test="afil-aviso">
+                Crearás tu cuenta y enviaremos tu solicitud. Un administrador la revisa antes de activar tu {{ tipoCuenta === 'comercio' ? 'comercio' : 'cuenta de repartidor' }}.
+              </p>
+            </div>
+            <AfiliacionForm v-if="modoRegistro && tipoCuenta !== 'cliente'" v-model="afiliacion" :tipo="tipoCuenta" id-prefix="login-afil" />
             <div>
               <label class="cx-label" for="login-email">Correo electrónico</label>
               <div class="cx-field">

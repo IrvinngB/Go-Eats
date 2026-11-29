@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings, validate_runtime_settings
 from app.core.database import Base, SessionLocal, engine
 from app.core.migrations import run_startup_migrations
+from app.domains.affiliations.router import router as affiliations_router
 from app.domains.auth.router import router as auth_router
 from app.domains.catalog.router import router as catalog_router
 from app.domains.delivery.router import router as delivery_router
@@ -62,6 +63,7 @@ def validation_failed(_: Request, exc: RequestValidationError) -> JSONResponse:
 for domain_router in (
     auth_router,
     users_router,
+    affiliations_router,
     zones_router,
     merchants_router,
     catalog_router,

@@ -122,6 +122,7 @@ describe('ProfileView structure and accessibility', () => {
       'Datos personales',
       'Dirección de entrega predeterminada',
       'Protección de datos — Ley 81 de 2019',
+      'Vende o reparte con Go Eats',
       'Solicitudes ARCO',
     ])
     expect(w.find('.cx').exists()).toBe(true)
